@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Ouder/Leerkracht — Vlot & Vast</title>
+  <link rel="stylesheet" href="./assets/styles.css"/>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>Ouder/Leerkracht</h1>
+          <div class="subtitle">Instellingen, profielen, en (simpel) voortgang.</div>
+        </div>
+      </div>
+      <div class="row">
+        <a class="btn small" href="./index.html">🏠 Start</a>
+        <a class="btn small" href="./rewards.html">🎁 Stickers</a>
+      </div>
+    </div>
+
+    <div class="card" id="lockCard">
+      <div class="prompt">Pincode</div>
+      <p class="help">Vul de 4 cijfers in om verder te gaan.</p>
+      <div class="kv">
+        <div class="field">
+          <label for="pinInput" class="muted" style="font-weight:900;">Pincode</label>
+          <input id="pinInput" inputmode="numeric" maxlength="4" placeholder="••••"/>
+        </div>
+        <div class="field" style="justify-content:flex-end;">
+          <button class="btn-primary" id="unlockBtn">Ontgrendel</button>
+        </div>
+      </div>
+      <div class="toast" id="lockToast"></div>
+    </div>
+
+    <div class="card" id="settingsCard" style="display:none;">
+      <div class="row">
+        <span class="pill" id="profilePill">👤</span>
+        <span class="spacer"></span>
+        <button class="small btn-danger" id="resetBtn">Reset (device)</button>
+      </div>
+
+      <div class="prompt">Instellingen</div>
+      <div class="kv">
+        <div class="field">
+          <label class="muted" style="font-weight:900;">Nieuwe pincode (4 cijfers)</label>
+          <input id="newPin" inputmode="numeric" maxlength="4" placeholder="bijv. 2580"/>
+        </div>
+
+        <div class="field">
+          <label class="muted" style="font-weight:900;">Rondes per sessie (ongeveer 5–8 min)</label>
+          <select id="rounds">
+            <option value="10">10 (kort)</option>
+            <option value="12" selected>12 (standaard)</option>
+            <option value="14">14 (iets langer)</option>
+            <option value="16">16 (lang)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="muted" style="font-weight:900;">Getallen</label>
+          <select id="numRange">
+            <option value="0-10" selected>0–10</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="muted" style="font-weight:900;">Letters</label>
+          <select id="lettersSet">
+            <option value="lower" selected>kleine letters</option>
+            <option value="both">klein + hoofdletters (later)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="muted" style="font-weight:900;">Sticker alleen bij “goed gedaan”</label>
+          <select id="stickRule">
+            <option value="1" selected>ja (aanrader)</option>
+            <option value="0">nee</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="muted" style="font-weight:900;">Drempel “goed”</label>
+          <select id="threshold">
+            <option value="0.65">65%</option>
+            <option value="0.70" selected>70%</option>
+            <option value="0.80">80%</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:12px;">
+        <button class="btn-primary" id="saveBtn">Opslaan</button>
+        <span class="muted" id="savedMsg" style="font-weight:900;"></span>
+      </div>
+
+      <div style="margin-top:18px;">
+        <div class="prompt">Profielen</div>
+        <p class="help">Handig voor school of meerdere kinderen op één device.</p>
+        <div class="list" id="profilesList"></div>
+
+        <div class="kv" style="margin-top:10px;">
+          <div class="field">
+            <label class="muted" style="font-weight:900;">Nieuw profiel</label>
+            <input id="newProfileName" placeholder="bijv. Noor"/>
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <button class="btn-primary" id="addProfileBtn">Toevoegen</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="footer-note">
+        Dit is een MVP. Volgende stappen: fijnere adaptiviteit per subvaardigheid, meer representaties (vingers/5-structuur),
+        en later groei naar 0–20/0–100 en lezen (woordjes).
+      </p>
+    </div>
+  </div>
+
+  <script src="./assets/app.js"></script>
+  <script>
+    ensureServiceWorker();
+    const state = loadState();
+
+    const lockCard = document.getElementById("lockCard");
+    const settingsCard = document.getElementById("settingsCard");
+    const lockToast = document.getElementById("lockToast");
+
+    function showSettings(){
+      settingsCard.style.display = "block";
+      lockCard.style.display = "none";
+      renderSettings();
+      renderProfiles();
+    }
+
+    document.getElementById("unlockBtn").addEventListener("click", ()=>{
+      const v = document.getElementById("pinInput").value.trim();
+      if(v === (state.settings.pin || "1234")){
+        showSettings();
+      } else {
+        setToast(lockToast, "bad", "Pincode klopt niet.");
+        speakNL("Pincode klopt niet.", state.settings.voicePref);
+      }
+    });
+
+    function renderSettings(){
+      const active = state.profiles.list.find(p=>p.id===state.profiles.activeId) || state.profiles.list[0];
+      document.getElementById("profilePill").textContent = `👤 Actief: ${active?.name ?? ""}`;
+      document.getElementById("rounds").value = String(state.settings.sessionRounds ?? 12);
+      document.getElementById("lettersSet").value = state.settings.lettersEnabled.uppercase ? "both" : "lower";
+      document.getElementById("stickRule").value = state.settings.requireGoodForSticker ? "1" : "0";
+      document.getElementById("threshold").value = String(state.settings.stickerThreshold ?? 0.70);
+    }
+
+    document.getElementById("saveBtn").addEventListener("click", ()=>{
+      const newPin = document.getElementById("newPin").value.trim();
+      if(newPin){
+        if(!/^\d{4}$/.test(newPin)){
+          document.getElementById("savedMsg").textContent = "Pincode moet 4 cijfers zijn.";
+          return;
+        }
+        state.settings.pin = newPin;
+      }
+      state.settings.sessionRounds = parseInt(document.getElementById("rounds").value,10);
+      const lettersSet = document.getElementById("lettersSet").value;
+      state.settings.lettersEnabled.lowercase = true;
+      state.settings.lettersEnabled.uppercase = (lettersSet === "both");
+      state.settings.requireGoodForSticker = document.getElementById("stickRule").value === "1";
+      state.settings.stickerThreshold = parseFloat(document.getElementById("threshold").value);
+
+      saveState(state);
+      document.getElementById("savedMsg").textContent = "Opgeslagen.";
+      speakNL("Opgeslagen.", state.settings.voicePref);
+      setTimeout(()=>{ document.getElementById("savedMsg").textContent = ""; }, 1500);
+    });
+
+    function renderProfiles(){
+      const list = document.getElementById("profilesList");
+      list.innerHTML = "";
+      state.profiles.list.forEach(p=>{
+        const div = document.createElement("div");
+        div.className = "item";
+        const isActive = p.id === state.profiles.activeId;
+        const prof = state.perProfile[p.id] || { sessions:{completed:0,good:0}, rewards:{stickers:[],specials:[]} };
+        const completed = prof.sessions?.completed ?? 0;
+        const good = prof.sessions?.good ?? 0;
+        const stickers = prof.rewards?.stickers?.length ?? 0;
+
+        div.innerHTML = `
+          <span class="badge">${isActive ? "✅" : "👤"} ${p.name}</span>
+          <span class="muted" style="font-weight:900;">Sessies: ${completed} (goed: ${good}) • Stickers: ${stickers}</span>
+          <span class="spacer"></span>
+          <button class="small" data-act="${p.id}">Actief maken</button>
+          ${state.profiles.list.length>1 ? `<button class="small btn-danger" data-del="${p.id}">Verwijder</button>` : ""}
+        `;
+        list.appendChild(div);
+      });
+
+      list.querySelectorAll("[data-act]").forEach(btn=>{
+        btn.addEventListener("click", ()=>{
+          state.profiles.activeId = btn.getAttribute("data-act");
+          saveState(state);
+          renderSettings();
+          renderProfiles();
+        });
+      });
+      list.querySelectorAll("[data-del]").forEach(btn=>{
+        btn.addEventListener("click", ()=>{
+          const id = btn.getAttribute("data-del");
+          // don't delete active; if active then switch first
+          if(id === state.profiles.activeId){
+            const other = state.profiles.list.find(p=>p.id!==id);
+            if(other) state.profiles.activeId = other.id;
+          }
+          state.profiles.list = state.profiles.list.filter(p=>p.id!==id);
+          delete state.perProfile[id];
+          saveState(state);
+          renderSettings();
+          renderProfiles();
+        });
+      });
+    }
+
+    document.getElementById("addProfileBtn").addEventListener("click", ()=>{
+      const name = document.getElementById("newProfileName").value.trim();
+      if(!name) return;
+      const id = "p" + Math.random().toString(16).slice(2,8);
+      state.profiles.list.push({id, name});
+      state.perProfile[id] = { stats:{numbers:{},letters:{}}, sessions:{completed:0,good:0}, rewards:{stickers:[],specials:[]} };
+      state.profiles.activeId = id;
+      document.getElementById("newProfileName").value = "";
+      saveState(state);
+      renderSettings();
+      renderProfiles();
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", ()=>{
+      if(confirm("Alles wissen op dit apparaat? (profielen, stickers, voortgang)")){
+        localStorage.removeItem(STORE_KEY);
+        window.location.reload();
+      }
+    });
+
+    // Auto unlock in this MVP for convenience: if you land here from index, ask pin.
+    // No further action.
+  </script>
+</body>
+</html>

@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Letterwereld — Vlot & Vast</title>
+  <link rel="stylesheet" href="./assets/styles.css"/>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>Letterwereld</h1>
+          <div class="subtitle">Herkennen én schrijven. Neem je tijd.</div>
+        </div>
+      </div>
+      <div class="row">
+        <a class="btn small" href="./index.html">🏠 Start</a>
+        <a class="btn small" href="./rewards.html">🎁 Stickers</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span class="pill" id="roundPill">Ronde 1/12</span>
+        <span class="pill" id="profilePill">👤</span>
+        <span class="spacer"></span>
+        <button class="small" id="speakBtn">🔊 Herhaal</button>
+        <button class="small btn-danger" id="stopBtn">Stop</button>
+      </div>
+
+      <div class="prompt" id="prompt">Waar is de letter …?</div>
+      <p class="help" id="help">Kies de letter. Soms mag je ook schrijven.</p>
+
+      <div id="modeArea"></div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+
+    <p class="footer-note">
+      In deze MVP gebruikt de app een rustige schrijf-oefening: je tekent over een grote, lichte letter heen.
+      De beoordeling is bewust mild (focus op oefenen, niet op “mooi”).
+    </p>
+  </div>
+
+  <script src="./assets/app.js"></script>
+  <script>
+    ensureServiceWorker();
+    const state = loadState();
+    const profile = getActiveProfile(state);
+    const active = state.profiles.list.find(p=>p.id===state.profiles.activeId) || state.profiles.list[0];
+    document.getElementById("profilePill").textContent = `👤 ${active?.name ?? ""}`;
+
+    const roundsTotal = state.settings.sessionRounds ?? 12;
+    let round = 1;
+    let lastSpoken = "";
+    let correctCount = 0;
+
+    const toast = document.getElementById("toast");
+    const modeArea = document.getElementById("modeArea");
+    const promptEl = document.getElementById("prompt");
+    const roundPill = document.getElementById("roundPill");
+
+    const letters = "abcdefghijklmnopqrstuvwxyz".split("");
+
+    function pickTarget(){
+      const keys = letters;
+      const k = pickAdaptiveKey(keys, profile.stats.letters);
+      return k;
+    }
+
+    function choiceOptions(target){
+      const pool = letters.filter(l=>l!==target);
+      const d1 = choice(pool);
+      const pool2 = pool.filter(l=>l!==d1);
+      const d2 = choice(pool2);
+      return shuffle([target,d1,d2]);
+    }
+
+    function renderChoiceRound(target){
+      const opts = choiceOptions(target);
+      modeArea.innerHTML = `
+        <div class="options" id="options"></div>
+      `;
+      const optionsEl = document.getElementById("options");
+      opts.forEach(l=>{
+        const div = document.createElement("div");
+        div.className = "option";
+        div.innerHTML = `
+          <div class="content" style="font-size:64px;">${l}</div>
+          <div class="label">letter</div>
+        `;
+        div.addEventListener("click", ()=>{
+          grade(l===target, target, false);
+        });
+        optionsEl.appendChild(div);
+      });
+    }
+
+    function setupCanvas(target){
+      modeArea.innerHTML = `
+        <div class="canvas-wrap">
+          <div class="canvas-stack">
+            <div class="canvas-bg">${target}</div>
+            <canvas id="draw"></canvas>
+          </div>
+          <div class="row">
+            <button class="small" id="clearBtn">🧽 Wis</button>
+            <span class="spacer"></span>
+            <button class="btn-primary" id="doneBtn">✅ Klaar</button>
+          </div>
+          <div class="muted" style="font-weight:800;">Teken de letter met je vinger of stylus. Het hoeft niet perfect.</div>
+        </div>
+      `;
+
+      const canvas = document.getElementById("draw");
+      const ctx = canvas.getContext("2d");
+
+      function resize(){
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(rect.height * dpr);
+        ctx.setTransform(dpr,0,0,dpr,0,0);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = "rgba(126,224,129,.95)";
+      }
+      resize();
+      window.addEventListener("resize", resize, {passive:true});
+
+      let drawing = false;
+      let last = null;
+      let strokes = 0;
+
+      function posFromEvent(e){
+        const rect = canvas.getBoundingClientRect();
+        const t = e.touches ? e.touches[0] : e;
+        return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+      }
+
+      function start(e){
+        drawing = true;
+        last = posFromEvent(e);
+        strokes += 1;
+      }
+      function move(e){
+        if(!drawing) return;
+        e.preventDefault();
+        const p = posFromEvent(e);
+        ctx.beginPath();
+        ctx.moveTo(last.x, last.y);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        last = p;
+      }
+      function end(){
+        drawing = false;
+        last = null;
+      }
+
+      canvas.addEventListener("pointerdown", (e)=>{ start(e); });
+      canvas.addEventListener("pointermove", (e)=>{ move(e); }, {passive:false});
+      canvas.addEventListener("pointerup", end);
+      canvas.addEventListener("pointercancel", end);
+      canvas.addEventListener("pointerleave", end);
+
+      document.getElementById("clearBtn").addEventListener("click", ()=>{
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        strokes = 0;
+      });
+
+      document.getElementById("doneBtn").addEventListener("click", ()=>{
+        // Mild scoring: if at least some strokes were made, count as wrote
+        const wrote = strokes > 0;
+        grade(true, target, wrote); // writing round is "complete" (not strict)
+      });
+    }
+
+    function renderRound(){
+      toast.classList.remove("show");
+      roundPill.textContent = `Ronde ${round}/${roundsTotal}`;
+      const target = pickTarget();
+      window._target = target;
+
+      // Mix: mostly recognition, sometimes writing (calm, not strict)
+      const doWriting = (round % 4 === 0); // every 4th round
+      lastSpoken = doWriting ? `Schrijf de letter ${target}.` : `Waar is de letter ${target}?`;
+      promptEl.textContent = lastSpoken;
+      speakNL(lastSpoken, state.settings.voicePref);
+
+      if(doWriting){
+        setupCanvas(target);
+      }else{
+        renderChoiceRound(target);
+      }
+    }
+
+    function grade(isCorrect, target, wrote){
+      const s = ensureStat(profile.stats.letters, target);
+      s.seen += 1;
+      if(wrote) s.wrote += 1;
+
+      if(isCorrect){
+        s.correct += 1;
+        s.streak += 1;
+        correctCount += 1;
+        setToast(toast, "good", choice([
+          "Mooi! Goed gedaan.",
+          "Yes! Dat is ‘m.",
+          "Netjes, ga door!"
+        ]));
+        speakNL(choice(["Goed zo!", "Netjes!", "Top!"]), state.settings.voicePref);
+      }else{
+        s.streak = 0;
+        setToast(toast, "bad", choice([
+          "Bijna. Probeer nog eens rustig.",
+          "Niet erg. Kijk nog eens goed.",
+          "We oefenen deze nog een keer."
+        ]));
+        speakNL(choice(["Bijna.", "Niet erg.", "Probeer nog eens."]), state.settings.voicePref);
+      }
+      saveState(state);
+
+      setTimeout(()=>{
+        if(round >= roundsTotal){
+          finishSession();
+        }else{
+          round += 1;
+          renderRound();
+        }
+      }, 650);
+    }
+
+    function finishSession(){
+      profile.sessions.completed += 1;
+      const acc = correctCount / roundsTotal;
+      const good = acc >= (state.settings.stickerThreshold ?? 0.70);
+      if(good) profile.sessions.good += 1;
+
+      let unlocked = null;
+      let special = null;
+      if(!state.settings.requireGoodForSticker || good){
+        unlocked = unlockSticker(profile);
+        special = maybeUnlockSpecial(profile);
+      }
+      saveState(state);
+
+      const params = new URLSearchParams();
+      params.set("acc", String(Math.round(acc*100)));
+      params.set("good", good ? "1":"0");
+      if(unlocked) params.set("sticker", unlocked.id);
+      if(special) params.set("special", special.id);
+      window.location.href = "./rewards.html?" + params.toString();
+    }
+
+    document.getElementById("speakBtn").addEventListener("click", ()=>{
+      if(lastSpoken) speakNL(lastSpoken, state.settings.voicePref);
+    });
+    document.getElementById("stopBtn").addEventListener("click", ()=>{
+      window.location.href = "./index.html";
+    });
+
+    renderRound();
+  </script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Vlot & Vast (MVP)</title>
+  <link rel="manifest" href="./manifest.json"/>
+  <link rel="stylesheet" href="./assets/styles.css"/>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>Vlot &amp; Vast (MVP)</h1>
+          <div class="subtitle">Rustig oefenen met getallen en letters — zonder timers, mét slimme herhaling.</div>
+        </div>
+      </div>
+      <div class="row">
+        <a class="btn small" href="./parent.html">👨‍🏫 Ouder/Leerkracht</a>
+        <a class="btn small" href="./rewards.html">🎁 Stickers</a>
+      </div>
+    </div>
+
+    <div class="big-buttons">
+      <a class="big-btn" href="./numbers.html">
+        <div class="emoji">🔢</div>
+        <div class="title">Getallenwereld</div>
+        <div class="desc">0–10 oefenen in verschillende vormen (dobbelsteen, stippen, dieren, cijfer).</div>
+      </a>
+      <a class="big-btn" href="./letters.html">
+        <div class="emoji">🔤</div>
+        <div class="title">Letterwereld</div>
+        <div class="desc">Kleine letters herkennen én oefenen met schrijven (spoor + vrij).</div>
+      </a>
+    </div>
+
+    <div class="card" style="margin-top:14px;">
+      <div class="row">
+        <span class="pill">🗣️ Spraak aan</span>
+        <span class="pill">🧠 Adaptief</span>
+        <span class="pill">⏱️ Geen timer</span>
+        <span class="spacer"></span>
+        <span class="pill" id="profilePill">👤 Profiel</span>
+      </div>
+      <p class="footer-note">
+        Tip (iPad/iPhone): open in Safari → Deel → <b>Zet op beginscherm</b>. Dan voelt dit als een echte app.
+      </p>
+    </div>
+  </div>
+
+  <script src="./assets/app.js"></script>
+  <script>
+    ensureServiceWorker();
+    const state = loadState();
+    const active = state.profiles.list.find(p=>p.id===state.profiles.activeId) || state.profiles.list[0];
+    document.getElementById("profilePill").textContent = `👤 ${active?.name ?? "Profiel"}`;
+    saveState(state);
+  </script>
+</body>
+</html>

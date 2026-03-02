@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Stickers — Vlot & Vast</title>
+  <link rel="stylesheet" href="./assets/styles.css"/>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>Stickers</h1>
+          <div class="subtitle">Verzamel dierenstickers. Soms krijg je een special!</div>
+        </div>
+      </div>
+      <div class="row">
+        <a class="btn small" href="./index.html">🏠 Start</a>
+        <a class="btn small" href="./parent.html">👨‍🏫 Ouder/Leerkracht</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span class="pill" id="profilePill">👤</span>
+        <span class="spacer"></span>
+        <a class="btn small" href="./numbers.html">🔢 Getallen</a>
+        <a class="btn small" href="./letters.html">🔤 Letters</a>
+      </div>
+
+      <div class="prompt" id="summaryTitle">Jouw stickers</div>
+      <p class="help" id="summaryText">Plak ze allemaal bij elkaar!</p>
+
+      <div class="stickers" id="stickers"></div>
+
+      <div style="margin-top:14px;">
+        <div class="badge">✨ Specials</div>
+        <div class="stickers" id="specials" style="margin-top:10px;"></div>
+      </div>
+
+      <p class="footer-note">
+        Stickers worden lokaal bewaard op dit apparaat (geen account). In de ouderhoek kun je profielen beheren.
+      </p>
+    </div>
+  </div>
+
+  <script src="./assets/app.js"></script>
+  <script>
+    ensureServiceWorker();
+    const state = loadState();
+    const profile = getActiveProfile(state);
+    const active = state.profiles.list.find(p=>p.id===state.profiles.activeId) || state.profiles.list[0];
+    document.getElementById("profilePill").textContent = `👤 ${active?.name ?? ""}`;
+
+    const params = new URLSearchParams(window.location.search);
+    const acc = params.get("acc");
+    const good = params.get("good")==="1";
+    const stickerId = params.get("sticker");
+    const specialId = params.get("special");
+
+    const title = document.getElementById("summaryTitle");
+    const text = document.getElementById("summaryText");
+
+    if(acc !== null){
+      if(good){
+        title.textContent = `Klaar! (${acc}% goed)`;
+        text.textContent = stickerId ? "Sticker verdiend — plak 'm erbij!" : "Netjes! Volgende keer weer.";
+        speakNL("Goed gedaan! Je hebt een sticker verdiend.", state.settings.voicePref);
+      }else{
+        title.textContent = `Klaar! (${acc}% goed)`;
+        text.textContent = state.settings.requireGoodForSticker ? "Je oefent goed. Volgende keer weer proberen voor een sticker!" : "Sticker erbij!";
+        speakNL("Goed geoefend. Volgende keer weer!", state.settings.voicePref);
+      }
+      if(specialId){
+        const sp = byId(specialId);
+        if(sp) speakNL(`Wauw! Een special: ${sp.name}!`, state.settings.voicePref);
+      }
+    } else {
+      title.textContent = "Jouw stickers";
+      text.textContent = "Plak ze allemaal bij elkaar!";
+    }
+
+    function render(){
+      const stickersEl = document.getElementById("stickers");
+      const specialsEl = document.getElementById("specials");
+      stickersEl.innerHTML = "";
+      specialsEl.innerHTML = "";
+
+      if(profile.rewards.stickers.length === 0){
+        stickersEl.innerHTML = `<div class="muted" style="grid-column: span 6; font-weight:900;">Nog geen stickers. Doe een sessie!</div>`;
+      } else {
+        profile.rewards.stickers.forEach(id=>{
+          const a = byId(id);
+          const div = document.createElement("div");
+          div.className = "sticker";
+          div.innerHTML = `<div class="emo">${a?.emo ?? "❓"}</div><div class="name">${a?.name ?? id}</div>`;
+          stickersEl.appendChild(div);
+        });
+      }
+
+      if(profile.rewards.specials.length === 0){
+        specialsEl.innerHTML = `<div class="muted" style="grid-column: span 6; font-weight:900;">Nog geen specials. Verzamel stickers!</div>`;
+      } else {
+        profile.rewards.specials.forEach(id=>{
+          const s = byId(id);
+          const div = document.createElement("div");
+          div.className = "sticker";
+          div.innerHTML = `<div class="emo">${s?.emo ?? "✨"}</div><div class="name">${s?.name ?? id}</div>`;
+          specialsEl.appendChild(div);
+        });
+      }
+    }
+    render();
+    saveState(state);
+  </script>
+</body>
+</html>

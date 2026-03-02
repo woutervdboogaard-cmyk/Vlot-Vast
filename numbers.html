@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Getallenwereld — Vlot & Vast</title>
+  <link rel="stylesheet" href="./assets/styles.css"/>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>Getallenwereld</h1>
+          <div class="subtitle">Neem je tijd. Geen timer. Slim herhalen als iets nog lastig is.</div>
+        </div>
+      </div>
+      <div class="row">
+        <a class="btn small" href="./index.html">🏠 Start</a>
+        <a class="btn small" href="./rewards.html">🎁 Stickers</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span class="pill" id="roundPill">Ronde 1/12</span>
+        <span class="pill" id="profilePill">👤</span>
+        <span class="spacer"></span>
+        <button class="small" id="speakBtn">🔊 Herhaal</button>
+        <button class="small btn-danger" id="stopBtn">Stop</button>
+      </div>
+
+      <div class="prompt" id="prompt">Waar zie je …?</div>
+      <p class="help" id="help">Kies het juiste vak. Neem je tijd.</p>
+
+      <div class="options" id="options"></div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+
+    <p class="footer-note">
+      Deze MVP wisselt representaties (cijfer, stippen, dobbelsteen, dieren) omdat dat helpt om het getal “vast” te zetten.
+      Als variatie te druk wordt, kun je later per spelvorm beperken (ouderhoek).
+    </p>
+  </div>
+
+  <script src="./assets/app.js"></script>
+  <script>
+    ensureServiceWorker();
+    const state = loadState();
+    const profile = getActiveProfile(state);
+    const active = state.profiles.list.find(p=>p.id===state.profiles.activeId) || state.profiles.list[0];
+    document.getElementById("profilePill").textContent = `👤 ${active?.name ?? ""}`;
+
+    const roundsTotal = state.settings.sessionRounds ?? 12;
+    const minN = state.settings.numbersEnabled.min ?? 0;
+    const maxN = state.settings.numbersEnabled.max ?? 10;
+
+    let round = 1;
+    let lastSpoken = "";
+    let correctCount = 0;
+
+    const toast = document.getElementById("toast");
+    const optionsEl = document.getElementById("options");
+    const promptEl = document.getElementById("prompt");
+    const roundPill = document.getElementById("roundPill");
+
+    const animalEmos = ["🐞","🐝","🐸","🐱","🐶","🐼","🦊","🦁","🐢","🐧","🦉","🐳","🦖"];
+    const dieFaces = {1:"⚀",2:"⚁",3:"⚂",4:"⚃",5:"⚄",6:"⚅"};
+
+    function structuredDots(n){
+      if(n===0) return "∅";
+      const dot = "●";
+      const patterns = {
+        1:[1],2:[2],3:[3],4:[2,2],5:[2,3],6:[3,3],7:[3,4],8:[4,4],9:[4,5],10:[5,5]
+      };
+      const rows = patterns[n] || [n];
+      return rows.map(c => Array(c).fill(dot).join(" ")).join("\n");
+    }
+
+    function animalsGrid(n){
+      if(n===0) return "∅";
+      const emo = choice(animalEmos);
+      const cols = n <= 6 ? 3 : 5;
+      let out = [];
+      for(let i=0;i<n;i++){
+        out.push(emo);
+      }
+      let lines = [];
+      for(let i=0;i<out.length;i+=cols){
+        lines.push(out.slice(i,i+cols).join(" "));
+      }
+      return lines.join("\n");
+    }
+
+    function represent(n, mode){
+      // mode: "digit" | "dots" | "dice" | "animals"
+      if(mode==="digit") return { content:String(n), label:"cijfer" };
+      if(mode==="dice"){
+        if(n>=1 && n<=6) return { content: dieFaces[n], label:"dobbelsteen" };
+        return { content: structuredDots(n), label:"stippen" };
+      }
+      if(mode==="animals") return { content: animalsGrid(n), label:"dieren" };
+      return { content: structuredDots(n), label:"stippen" };
+    }
+
+    function pickTarget(){
+      const keys = [];
+      for(let i=minN;i<=maxN;i++) keys.push(String(i));
+      const k = pickAdaptiveKey(keys, profile.stats.numbers);
+      return parseInt(k,10);
+    }
+
+    function makeOptions(target){
+      // choose 2 distractors
+      let nums = [];
+      for(let i=minN;i<=maxN;i++) nums.push(i);
+      nums = nums.filter(x=>x!==target);
+      const d1 = choice(nums);
+      nums = nums.filter(x=>x!==d1);
+      const d2 = choice(nums);
+
+      const modes = shuffle(["digit","dots","dice","animals"]).slice(0,3);
+      const pack = [
+        { n: target, correct:true, mode:modes[0] },
+        { n: d1, correct:false, mode:modes[1] },
+        { n: d2, correct:false, mode:modes[2] },
+      ];
+      return shuffle(pack);
+    }
+
+    function renderRound(){
+      toast.classList.remove("show");
+      roundPill.textContent = `Ronde ${round}/${roundsTotal}`;
+      const target = pickTarget();
+      window._target = target;
+
+      lastSpoken = `Waar zie je ${target}?`;
+      promptEl.textContent = lastSpoken;
+      speakNL(lastSpoken, state.settings.voicePref);
+
+      const opts = makeOptions(target);
+      optionsEl.innerHTML = "";
+      opts.forEach(opt=>{
+        const rep = represent(opt.n, opt.mode);
+        const div = document.createElement("div");
+        div.className = "option";
+        div.innerHTML = `
+          <div class="content">${rep.content}</div>
+          <div class="label">${rep.label}</div>
+        `;
+        div.addEventListener("click", ()=>{
+          grade(opt.correct, target);
+        });
+        optionsEl.appendChild(div);
+      });
+    }
+
+    function grade(isCorrect, target){
+      const s = ensureStat(profile.stats.numbers, String(target));
+      s.seen += 1;
+      if(isCorrect){
+        s.correct += 1;
+        s.streak += 1;
+        correctCount += 1;
+        setToast(toast, "good", choice([
+          "Goed gekeken!",
+          "Ja, dat klopt!",
+          "Netjes gedaan!",
+          "Top! Nog eentje?"
+        ]));
+        speakNL(choice(["Goed zo!", "Klopt!", "Netjes!"]), state.settings.voicePref);
+      }else{
+        s.streak = 0;
+        setToast(toast, "bad", choice([
+          "Bijna! Probeer nog eens rustig.",
+          "Niet erg. Kijk nog eens goed.",
+          "We doen deze nog een keer."
+        ]));
+        speakNL(choice(["Bijna.", "Niet erg.", "Probeer nog eens."]), state.settings.voicePref);
+      }
+      saveState(state);
+
+      // move on
+      setTimeout(()=>{
+        if(round >= roundsTotal){
+          finishSession();
+        }else{
+          round += 1;
+          renderRound();
+        }
+      }, 650);
+    }
+
+    function finishSession(){
+      profile.sessions.completed += 1;
+      const acc = correctCount / roundsTotal;
+      const good = acc >= (state.settings.stickerThreshold ?? 0.70);
+      if(good) profile.sessions.good += 1;
+
+      let message = good
+        ? "Klaar! Sticker verdiend 🎉"
+        : "Klaar! Volgende keer weer 😄";
+
+      let unlocked = null;
+      let special = null;
+      if(!state.settings.requireGoodForSticker || good){
+        unlocked = unlockSticker(profile);
+        special = maybeUnlockSpecial(profile);
+      }
+      saveState(state);
+
+      // redirect with summary
+      const params = new URLSearchParams();
+      params.set("acc", String(Math.round(acc*100)));
+      params.set("good", good ? "1":"0");
+      if(unlocked) params.set("sticker", unlocked.id);
+      if(special) params.set("special", special.id);
+      window.location.href = "./rewards.html?" + params.toString();
+    }
+
+    document.getElementById("speakBtn").addEventListener("click", ()=>{
+      if(lastSpoken) speakNL(lastSpoken, state.settings.voicePref);
+    });
+    document.getElementById("stopBtn").addEventListener("click", ()=>{
+      window.location.href = "./index.html";
+    });
+
+    renderRound();
+  </script>
+</body>
+</html>
